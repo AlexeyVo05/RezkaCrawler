@@ -1,0 +1,8 @@
+src/__pycache__/
+src/db/__pycache__/
+src/extractor/__pycache__/
+__pycache__/
+src/genre1.py
+src/rezka.py
+src/scraper2.py
+.vscode/launch.json

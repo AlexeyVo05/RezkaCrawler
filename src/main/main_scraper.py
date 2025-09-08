@@ -7,34 +7,37 @@ This shows how to import and use the separated extraction methods.
 
 import requests
 from bs4 import BeautifulSoup
-import mysql.connector
+#  import mysql.connector
 import datetime
 from mysql.connector import Error
 import time
 import re
-import logging
+import logging, sys
 from urllib.parse import urljoin, urlparse
 from typing import List, Dict, Optional, Tuple
 
 # Import the separate extractor modules
-from extractor.ratings_extractor import RatingsExtractor
-from extractor.date_extractor import MovieDateExtractor
-from extractor.country_extractor import CountryExtractor
-from extractor.director_extractor import DirectorExtractor
-from extractor.genre_extractor import GenreExtractor
+from ..extractor.ratings_extractor import RatingsExtractor
+from ..extractor.date_extractor import MovieDateExtractor
+from ..extractor.country_extractor import CountryExtractor
+from ..extractor.director_extractor import DirectorExtractor
+from ..extractor.genre_extractor import GenreExtractor
+# from db.db_mysql import RezkaMySQLClient, build_db_client
+from ..db.db_postgres import RezkaPostgresClient, build_db_client
 
 # Configure logging
 logging.basicConfig(
     level=logging.DEBUG,
     format='%(asctime)s - %(levelname)s - %(message)s',
     handlers=[
-        logging.FileHandler('../rezka_scraper.log'),
+        logging.FileHandler('../rezka_scraper.log', encoding='utf-8'),
         logging.StreamHandler()
     ]
 )
 
 class RezkaMovieScraper:
-    def __init__(self, db_config: Dict[str, str]):
+    # def __init__(self, db_config: Dict[str, str]):
+    def __init__(self, db_client):
         """
         Initialize the scraper with database configuration
         
@@ -42,12 +45,14 @@ class RezkaMovieScraper:
             db_config: Dictionary containing database connection parameters
         """
         self.base_url = "https://rezka.ag"
-        self.db_config = db_config
+        # self.db_config = db_config
         self.session = requests.Session()
         self.session.headers.update({
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
         })
-        self.connection = None
+        # self.connection = None
+        # self.db = RezkaPostgresClient(db_config)
+        self.db = db_client
         
         # Initialize extractors
         self.ratings_extractor = RatingsExtractor()
@@ -56,21 +61,21 @@ class RezkaMovieScraper:
         self.director_extractor = DirectorExtractor()
         self.genre_extractor = GenreExtractor()
         
-    def connect_to_database(self) -> bool:
-        """
-        Establish connection to MySQL database
+    # def connect_to_database(self) -> bool:
+    #     """
+    #     Establish connection to MySQL database
         
-        Returns:
-            bool: True if connection successful, False otherwise
-        """
-        try:
-            self.connection = mysql.connector.connect(**self.db_config)
-            if self.connection.is_connected():
-                logging.info("Successfully connected to MySQL database")
-                return True
-        except Error as e:
-            logging.error(f"Error connecting to MySQL: {e}")
-            return False
+    #     Returns:
+    #         bool: True if connection successful, False otherwise
+    #     """
+    #     try:
+    #         self.connection = mysql.connector.connect(**self.db_config)
+    #         if self.connection.is_connected():
+    #             logging.info("Successfully connected to MySQL database")
+    #             return True
+    #     except Error as e:
+    #         logging.error(f"Error connecting to MySQL: {e}")
+    #         return False
         
     def get_page_content(self, url: str, retries: int = 3) -> Optional[BeautifulSoup]:
         """
@@ -208,71 +213,71 @@ class RezkaMovieScraper:
         
         return movie_data
         
-    def save_movie_to_db(self, movie_data: Dict) -> bool:
-        """
-        Save movie data to MySQL database with normalized genre structure.
+    # def save_movie_to_db(self, movie_data: Dict) -> bool:
+    #     """
+    #     Save movie data to MySQL database with normalized genre structure.
         
-        Args:
-            movie_data: Dictionary containing movie information.
+    #     Args:
+    #         movie_data: Dictionary containing movie information.
             
-        Returns:
-            bool: True if successful, False otherwise.
-        """
-        try:
-            with self.connection.cursor() as cursor:
-                # Insert movie (ignore duplicates)
-                insert_movie_query = """
-                INSERT IGNORE INTO movie 
-                (name, rating_kp, votes_kp, rating_rz, votes_rz, movie_date, country, director, url)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-                """
-                movie_values = (
-                    movie_data['name'],
-                    movie_data['rating_kp'],
-                    movie_data['votes_kp'],
-                    movie_data['rating_rz'],
-                    movie_data['votes_rz'],
-                    movie_data['movie_date'],
-                    movie_data['country'],
-                    movie_data['director'],
-                    movie_data['url']
-                )
-                cursor.execute(insert_movie_query, movie_values)
+    #     Returns:
+    #         bool: True if successful, False otherwise.
+    #     """
+    #     try:
+    #         with self.connection.cursor() as cursor:
+    #             # Insert movie (ignore duplicates)
+    #             insert_movie_query = """
+    #             INSERT IGNORE INTO movie 
+    #             (name, rating_kp, votes_kp, rating_rz, votes_rz, movie_date, country, director, url)
+    #             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+    #             """
+    #             movie_values = (
+    #                 movie_data['name'],
+    #                 movie_data['rating_kp'],
+    #                 movie_data['votes_kp'],
+    #                 movie_data['rating_rz'],
+    #                 movie_data['votes_rz'],
+    #                 movie_data['movie_date'],
+    #                 movie_data['country'],
+    #                 movie_data['director'],
+    #                 movie_data['url']
+    #             )
+    #             cursor.execute(insert_movie_query, movie_values)
 
-                # Get movie id (if it existed already, fetch it)
-                if cursor.lastrowid:
-                    movie_id = cursor.lastrowid
-                else:
-                    logging.info(f"Movie '{movie_data['name']}' with url {movie_data['url']} was not inserted. Existing ?")
-                    cursor.execute("SELECT id FROM movie WHERE url = %s", (movie_data['url'],))
-                    movie_id = cursor.fetchone()[0]
+    #             # Get movie id (if it existed already, fetch it)
+    #             if cursor.lastrowid:
+    #                 movie_id = cursor.lastrowid
+    #             else:
+    #                 logging.info(f"Movie '{movie_data['name']}' with url {movie_data['url']} was not inserted. Existing ?")
+    #                 cursor.execute("SELECT id FROM movie WHERE url = %s", (movie_data['url'],))
+    #                 movie_id = cursor.fetchone()[0]
 
-                # Insert genres and relations
-                for genre_name in movie_data['genres']:
-                    # Insert genre if not exists
-                    cursor.execute("INSERT IGNORE INTO genre (name) VALUES (%s)", (genre_name,))
+    #             # Insert genres and relations
+    #             for genre_name in movie_data['genres']:
+    #                 # Insert genre if not exists
+    #                 cursor.execute("INSERT IGNORE INTO genre (name) VALUES (%s)", (genre_name,))
                     
-                    # Get genre id
-                    if cursor.lastrowid:
-                        genre_id = cursor.lastrowid
-                    else:
-                        cursor.execute("SELECT id FROM genre WHERE name = %s", (genre_name,))
-                        genre_id = cursor.fetchone()[0]
+    #                 # Get genre id
+    #                 if cursor.lastrowid:
+    #                     genre_id = cursor.lastrowid
+    #                 else:
+    #                     cursor.execute("SELECT id FROM genre WHERE name = %s", (genre_name,))
+    #                     genre_id = cursor.fetchone()[0]
                     
-                    # Insert movie-genre relation (ignore duplicates)
-                    cursor.execute(
-                        "INSERT INTO movie_genre (movie_id, genre_id) VALUES (%s, %s)",
-                        (movie_id, genre_id)
-                    )
+    #                 # Insert movie-genre relation (ignore duplicates)
+    #                 cursor.execute(
+    #                     "INSERT INTO movie_genre (movie_id, genre_id) VALUES (%s, %s)",
+    #                     (movie_id, genre_id)
+    #                 )
 
-            # Commit all inserts
-            self.connection.commit()
-            logging.info(f"Saved movie '{movie_data['name']}' with genres {movie_data['genres']}")
-            return True
+    #         # Commit all inserts
+    #         self.connection.commit()
+    #         logging.info(f"Saved movie '{movie_data['name']}' with genres {movie_data['genres']}")
+    #         return True
 
-        except Error as e:
-            logging.exception(f"Error saving movie to database: {e}", e)
-            return False
+    #     except Error as e:
+    #         logging.exception(f"Error saving movie to database: {e}", e)
+    #         return False
             
     def run_scraper(self, start_page:int, end_page:int):
         """
@@ -281,10 +286,17 @@ class RezkaMovieScraper:
         Args:
             max_pages: Maximum number of pages to scrape (default: 5)
         """
-        if not self.connect_to_database():
+        # if not self.connect_to_database():
+        #     logging.error("Failed to connect to database. Exiting.")
+        #     return
+
+        if not self.db.connect():
             logging.error("Failed to connect to database. Exiting.")
             return
-            
+        
+        logging.info("successss привет")
+        # return
+
         total_movies_processed = 0
         total_movies_saved = 0
         
@@ -304,7 +316,8 @@ class RezkaMovieScraper:
                     movie_data = self.scrape_movie_data(movie_url)
                     
                     if movie_data:
-                        if self.save_movie_to_db(movie_data):
+                        # if self.save_movie_to_db(movie_data):
+                        if self.db.save_movie(movie_data):                            
                             total_movies_saved += 1
                         total_movies_processed += 1
                     
@@ -319,22 +332,25 @@ class RezkaMovieScraper:
         except Exception as e:
             logging.exception(f"Unexpected error during scraping: {e}", e)
         finally:
-            if self.connection and self.connection.is_connected():
-                self.connection.close()
-                logging.info("Database connection closed")
+            self.db.close()
+            logging.info("Database connection closed")
+            # if self.connection and self.connection.is_connected():
+            #     self.connection.close()
+            #     logging.info("Database connection closed")
 
 # Example usage
 if __name__ == "__main__":
     # Database configuration
-    mysql_db_config = {
-        'host': 'localhost',
-        'database': 'home',
-        'user': 'root',
-        'password': 'mypwd1',
-        'charset': 'utf8mb4',
-        'use_unicode': True
-    }
+    # mysql_db_config = {
+    #     'host': 'localhost',
+    #     'database': 'home',
+    #     'user': 'root',
+    #     'password': 'mypwd1',
+    #     'charset': 'utf8mb4',
+    #     'use_unicode': True
+    # }
     
     # Create and run scraper
-    scraper = RezkaMovieScraper(mysql_db_config)
-    scraper.run_scraper(start_page=11, end_page=15)
+    # scraper = RezkaMovieScraper(mysql_db_config)
+    scraper = RezkaMovieScraper(build_db_client())
+    scraper.run_scraper(start_page=16, end_page=16)
